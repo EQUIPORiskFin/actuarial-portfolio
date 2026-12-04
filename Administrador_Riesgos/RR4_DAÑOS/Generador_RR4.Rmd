@@ -1,0 +1,11 @@
+---
+title: "Generador_RR4"
+author: "Riesgos"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+```{r}
+source("D:/Proceso_Validador_RR4/Calculadora/Funciones_RR4_V2.R")
+source("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Funciones_RR4_V3_GH.R")
+```
+
