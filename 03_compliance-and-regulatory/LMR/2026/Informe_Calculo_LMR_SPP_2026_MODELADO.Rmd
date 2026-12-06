@@ -1,0 +1,214 @@
+---
+title: "Informe_Calculo_LMR_SPP_2026_MODELADO"
+author: "SPP IS"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+\begin{abstract} El presente documento constituye un informe técnico complementario a la metodología para la determinación del Límite Máximo de Retención del ramo 111, elaborada por la Act. Angelina Mina Fernández. El informe ha sido desarrollado mediante \textit{R Markdown}, permitiendo la integración automática entre documentación técnica, código fuente, procesamiento de datos y resultados estadísticos. En consecuencia, todos los cálculos, tablas, gráficos y métricas presentados son generados de forma reproducible y pueden ser actualizados en tiempo real a partir de las bases de datos institucionales correspondientes. La finalidad de este documento es mostrar la aplicación práctica de la metodología sobre la cartera vigente con información al 30 de septiembre de 2026, describiendo las fuentes de información empleadas, los procesos de preparación de datos, los modelos estadísticos utilizados, los procedimientos de simulación implementados y los resultados obtenidos para la evaluación del cumplimiento de los requerimientos establecidos en el artículo 260 de la Ley de Instituciones de Seguros y de Fianzas y en la Disposición 9.1.6 de la Circular Única de Seguros y Fianzas. 
+\end{abstract}
+\tableofcontents
+\section{Introducción}
+Despues de la generación del archivo de trabajo, se obtiene el archivo definitivo mediante la importación.
+```{r}
+library(readxl)
+#data1 = read_excel("D:/Limites maximos de retencion/2026/data2.xlsx")
+data1 = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/data5.xlsx")
+head(data1,7)
+####Se reordenan y renombran variables
+names(data1) = c("FACT1","FACT2","anio","NumClaims","Severidad","Duración Total","Duration","POL", "Certificado",
+                 "SA","Fecha Fin","Fecha Ini","Reclamaciones")
+```
+
+
+\subsection{Renombramiento}
+```{r}
+#data1 $Duration = data1$`Duración D*`
+#data1$NumClaims  =data1$Siniestros*data1$Duration
+# Conversión de variables
+data1$Duration  <- as.numeric(data1$Duration)
+data1$Severidad <- as.numeric(data1$Severidad)
+data1 = data1[data1$Severidad>0,]
+
+data1$FACT1 <- as.factor(data1$FACT1)
+data1$FACT2 <- as.factor(data1$FACT2)
+
+# Niveles de referencia
+data1$FACT1 <- relevel(data1$FACT1, ref = "1")
+data1$FACT2 <- relevel(data1$FACT2, ref = "1")
+##############Coberturas
+levels(data1$FACT1)
+##############Rangos de suma asegurada
+levels(data1$FACT2)
+```
+\section{Modelo de frecuencia}
+Para el modelo de frecuencia se realizó un ajuste del número de siniestros a una binomial negativa. 
+
+$$X \sim BinNeg(k,p) \ si \ f_X(x) =\binom{x-k-1}{k-1}p^k \cdot (1-p)^{x}$$
+Se interpreta como "número de fracasos antes del k-ésimo éxito". En este caso se ajusto la binomial mediante optimización con método Borhuter-Ferguson de simulación para determinar los parámetros maximizando la log-verosimilitud de la distribución conjunta de la variable \texttt{NumClaims}.El método requiere un valor inicial que se selecciono de manera libre, en este caso la pareja ordenada  $(k_0,p_0) = (1191,.01)$.
+```{r warning=FALSE}
+library(MASS)
+bin_neg <- function(par, data) {
+x = data
+size <- par[1]
+prob <- (par[2])  
+loglik <- sum(dnbinom(x, size, prob, log = TRUE))
+return(-loglik)  # optim minimiza
+}
+#####Valor inicial
+start <- c(size = 1191, prob = .01)
+
+```
+
+Se inicia la optimización que al depender de métodos de simulación requiere una semilla.
+
+```{r}
+x = data1$NumClaims
+length(x)
+```
+
+
+```{r warning=FALSE}
+set.seed(123)
+fit <- optim(par = start,fn = bin_neg,data = x,method = "BFGS")
+fit
+```
+
+```{r warning=FALSE}
+set.seed(123)
+bneg = rnbinom(length(x), size = fit$par[1],prob = fit$par[2])
+ks = ks.test(bneg, x)
+ks
+```
+Al ser un p-value de más del .05 no hay evidencia suficiente que soporte rechazar la hipótesis nula d eigualdad de distribuciones, por lo que se asume la inomial negativa para el número anual de siniestros.
+
+```{r}
+set.seed(123)
+bneg = rnbinom(length(x), size = fit$par[1],prob = fit$par[2])
+ks = ks.test(bneg, x)
+ks
+```
+```{r}
+###########################################
+####Se simulan con este modelo 2M de escenarios
+set.seed(123)
+escenario = rnbinom(2000000, size = fit$par[1],prob = fit$par[2])
+escenario = escenario[!is.na(escenario)]
+#####Simulación
+Escenario = escenario
+Escenario = Escenario[Escenario>=0]
+summary(Escenario)
+quantile(prob = .95,Escenario)
+```
+\section{Severidad}
+Para el modelo de severidad se uso un modelo lineal generalizado; la variable respuesta se escogió como $log(Severidad)$ mientras que se explica a traves del enlace logaritmico respecto de la cobertura (\texttt{FACT1}) y el rango de suma asegurada (\texttt{FACT2}):
+$$\epsilon = log(Severidad) - exp\Big(\beta_0 + \sum_{i \in \{ 1,2,3,4\}}\beta_{i,1} \cdot\texttt{FACT1}+ \sum_{i \in \{ 1,2,3,4\}}\beta_{i,2} \cdot\texttt{FACT1} \Big)$$
+Aquí $\epsilon$ son los residuos de la respuesta. Se calculan los coeficientes por mínimos cuadrados ponderados con las reclamaciones.
+```{r}
+# MODELO DE SEVERIDAD
+#################################################
+data2 <- data1[data1$NumClaims > 0, ]
+mymodel2 <- glm(
+  formula = log(Severidad) ~ FACT1 + FACT2 + anio,
+  family = Gamma(link = "log"),
+  weights = NumClaims,
+  data = data2
+)
+#matriz de variables dummies tipo Factor
+mat2 <- model.matrix(mymodel2, data = data1)
+mat2
+summary(mymodel2)
+```
+
+Ahora que se ha estimado la tendencia, se busca la bondad de ajuste del resto. Se requiere transformar
+$$\epsilon' = \epsilon + 7 \sim \Gamma(rate, shape)$$
+```{r}
+###############
+set.seed(123)
+res = residuals(mymodel2,type = "response")+7
+library(MASS)
+fit <- fitdistr(res, densfun = "gamma")
+fit$estimate
+```
+```{r}
+#####Se observa nuevamente uan excelente bondad de ajuste
+set.seed(123)
+gama = rgamma(36,shape= fit$estimate[1],rate = fit$estimate[2])
+ks1 = ks.test(gama, res)
+ks1
+```
+Se simularan los escenarios de la manera siguiente.
+
+\begin{itemize}
+\item Se simula 2000000 de veces la frecuencia, una variable aleatoria. $Frec \sim BinNeg(k,p)$.
+\item Se simula 2000000 de veces el resto $\epsilon' = \epsilon + 7 \sim \Gamma(rate, shape)$
+\item Se recupera por cada escenario simulado $\epsilon = \epsilon' -7$
+\item Se calcula la tendencia con los coeficientes de regresión y se calcula la exponencial: $Tendencia = exp\Big(\beta_0 + \sum_{i \in \{ 1,2,3,4\}}\beta_{i,1} \cdot\texttt{FACT1}+ \sum_{i \in \{ 1,2,3,4\}}\beta_{i,2} \cdot\texttt{FACT1} \Big)$.
+\item Se suma este valor al resto $\epsilon$ de la forma $log(Severidad) = \epsilon + Tendencia$
+\item Finalmente se recupera la severidad $Severidad = exp(\epsilon + Tendencia)$
+\item Se genera el escenario definitivo $Siniestralidad  =frecuencia \times Severidad$ por cada escenario.
+\item Se define el límite máximo d eretención como la variable \texttt{RETENCION} igual a $20,000,000$. 
+\item Se calcula la prueba \texttt{PRUEB\_LMR} parte medular de este informe aplicando sobre el escenario definitivo la función $max(Siniestralidad-RETENCION,0)$
+\item Se revisa el cuantil 95 \% si este es 0 entonces se infiere que la siniestralidad de la cartera Diversos Misceláneos de SPP IS no excede del límite máximo de retención en menos del 5\% de los escenarios simulados.
+\end{itemize}
+
+```{r}
+###########
+#########Escenario2 con la severidad
+set.seed(1234)
+escenario2 = rgamma(length(Escenario),shape= fit$estimate[1],rate = fit$estimate[2])
+escenario2 = escenario2-7
+tendencia2 = exp((mymodel2$coefficients[1]*colMeans(mat2)[1]) + sum(mymodel2$coefficients[2:8]*colMeans(mat2)[2:8]))
+Escenario2 = exp(escenario2+tendencia2)
+#Escenario2 = exp(Escenario2)
+Escenario2 = Escenario2[Escenario2>=0]
+summary(Escenario2)
+boxplot(Escenario2)
+```
+
+Construcción del escenario definitivo
+
+```{r}
+Escenario_Def = Escenario*Escenario2
+boxplot(Escenario_Def)
+##############Percentiles
+# Calcular percentiles (0%, 1%, ..., 100%)
+percentiles <- quantile(Escenario_Def, probs = seq(0, 1, 0.01), na.rm = TRUE)
+
+# Crear tablas
+tabla_percentiles <- data.frame(Percentiles = names(percentiles), Valor = percentiles)
+
+
+# Mostrar resultados
+cat("Tabla de Cuantiles:\n")
+print(tabla_percentiles)
+
+##############Cuantil 95%
+quantile(probs = .95,Escenario_Def)
+```
+
+```{r}
+RETENCION = 20000000
+PRUEB_LMR = pmax(Escenario_Def-RETENCION,0)
+summary(PRUEB_LMR)
+```
+\section{Prueba límite máximo de retención}
+```{r}
+boxplot(PRUEB_LMR)
+##############Percentiles
+# Calcular percentiles (0%, 1%, ..., 100%)
+percentiles <- quantile(PRUEB_LMR, probs = seq(0, 1, 0.01), na.rm = TRUE)
+
+# Crear tablas
+tabla_percentiles <- data.frame(Percentiles = names(percentiles), Valor = percentiles)
+
+
+# Mostrar resultados
+cat("Tabla de Cuartiles:\n")
+print(tabla_percentiles)
+
+##############Cuantil 95%
+quantile(probs = .95,PRUEB_LMR)
+```
+
+
+

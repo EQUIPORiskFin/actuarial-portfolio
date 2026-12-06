@@ -1,0 +1,312 @@
+---
+title: "Informe_Calculo_LMR_SPP_2026"
+author: "SPP IS"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+\begin{abstract} El presente documento constituye un informe técnico complementario a la metodología para la determinación del Límite Máximo de Retención del ramo 111, elaborada por la Act. Angelina Mina Fernández. El informe ha sido desarrollado mediante \textit{R Markdown}, permitiendo la integración automática entre documentación técnica, código fuente, procesamiento de datos y resultados estadísticos. En consecuencia, todos los cálculos, tablas, gráficos y métricas presentados son generados de forma reproducible y pueden ser actualizados en tiempo real a partir de las bases de datos institucionales correspondientes. La finalidad de este documento es mostrar la aplicación práctica de la metodología sobre la cartera vigente con información al 30 de septiembre de 2026, describiendo las fuentes de información empleadas, los procesos de preparación de datos, los modelos estadísticos utilizados, los procedimientos de simulación implementados y los resultados obtenidos para la evaluación del cumplimiento de los requerimientos establecidos en el artículo 260 de la Ley de Instituciones de Seguros y de Fianzas y en la Disposición 9.1.6 de la Circular Única de Seguros y Fianzas. 
+\end{abstract}
+\tableofcontents
+\section{Introducción}
+Los archivos siguientes contienen las librerias utilizadas para las funciones aquí aplicadas.
+```{r}
+#source("D:/Proceso_Validador_RR4/Calculadora/Funciones_RR4_V2.R")
+source("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Funciones_RR4_V3_GH.R")
+```
+
+Se importan las librerias de interés
+```{r}
+library(readxl)
+library(dplyr)
+library(lubridate)
+```
+
+Se importan las bases de datos a utilizar, en este caso base de pólizas en vigor con corte al 30 de septiembre de 2026.
+
+```{r}
+library(readxl)
+Vigor = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/20260930_valuacion_reservas.xlsm", 
+                                           sheet = "Base_res",skip = 1)
+names(Vigor)
+```
+
+No todos los productos son garantía hogar, en particular las fechas de las unidades habitacionales de este producto contienen como campo de fechas, principalmente, no la variable general \texttt{F\_FIN\_POL} ni  \texttt{F\_INI\_POL} sino los campos \texttt{F\_FIN\_CERT} y \texttt{F\_INI\_CERT} respectivamente. Se aplica una variable indicadora usando expresiones regulares de aquellos productos garantía hogar, se cambian las fechas a los campos respectivos para hacer uniforme el análisis y finalmente, se elimina la variable indicadora
+
+```{r echo=TRUE}
+###Etiquetado Garantía Hogar
+Vigor$GH = sapply(Vigor$POL,function(x){return(ifelse(grepl("^GH",x),1,0))})
+Vigor <- Vigor %>%
+  mutate(
+    F_INI_POL = as.Date(
+      if_else(
+        GH == 1,
+        F_INI_CERT,
+        F_INI_POL
+      ),
+      format = "%d/%m/%Y"
+    )
+  )
+#######Filtrado
+Vigor <- Vigor %>%
+  mutate(
+    F_FIN_POL = as.Date(
+      if_else(
+        GH == 1,
+        F_FIN_CERT,
+        F_FIN_POL
+      ),
+      format = "%d/%m/%Y"
+    )
+  )
+########Eliminación de variable auxiliar
+Vigor <- Vigor%>% select(-GH)
+Vigor$idRegistro = Vigor$ID_CON
+```
+
+\subsection{Se construye la base de siniestros \texttt{Siniestros\_ramo\_111\_2026}}
+
+```{r}
+sort(names(Vigor))
+#######################################
+#######################################
+DT = Preparar_VigorLMR(Vigor,ramo=111)
+
+###############################
+Exp = DT%>%filter(DurRem<5)
+names(DT)
+##############################
+XC = Agrupacion_LMR(DT)
+XC = RR4_LMR(XC)
+head(XC,7)
+XC$multianual = ifelse(pmax(XC$DPajustada,366)<=366,"A","M")
+head(XC$multianual,7)
+```
+
+
+\section{Construcción archivo \texttt{Panel\_LMR\_DM} de duraciones por siniestros y frecuencia}
+```{r}
+####Construcción archivos panel
+#######Se toma el archivo de vigor agrupado
+Panel_2026  = XC
+#######################################
+Polizas_ = Panel_2026
+Polizas_=  expandir(Polizas_,"Cobertura_D","Consecutivo")
+Polizas_ = Polizas_%>%distinct()
+#####################################Quitar pólizas menores a un peso de 
+#####prima anualizada
+Polizas_ = Polizas_%>%filter(abs(Polizas_$Sum_PEAn)>1)
+Polizas_ = Polizas_%>%select(Cobertura_D,Consecutivo,DRPajustada,DPajustada,Suma_LMR,Anio,Exposicion)
+names(Polizas_)
+#####Archivo auxiliar
+Vigencia = Vigor%>%select("POL","F_EMI","F_INI_POL","F_FIN_POL", "SUBR","CERT")
+Vigencia = Vigencia%>%distinct()
+################Corte
+corte <- as.POSIXct("2026-09-30")
+Vigencia = Vigencia%>%filter(F_INI_POL<=corte & F_EMI<=corte)
+Vigencia = Vigencia%>%filter(SUBR==111)
+Vigencia1  = Vigencia
+Vigencia1 = Vigencia1%>%distinct()
+Vigencia1 = Vigencia1%>%left_join(Polizas_ , by = c("POL"="Cobertura_D", "CERT"="Consecutivo"))
+```
+
+\section{Archivo Principal \texttt{Z1}}
+El archivo severidad contiene el insumo principal a utilizar 
+
+```{r}
+########################################################
+#names(Auxiliar)
+library(readxl)
+Auxiliar <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/20260930_Siniestros historicos_ACTUARIA_ENTREGA.xlsx", 
+    sheet = "DAÑOS ACUMULADO", skip = 8)
+library(dplyr)
+library(lubridate)
+
+Auxiliar  <- Auxiliar %>%
+  rename(
+    Monto_pagado_MO = `Monto pagado\r\nMoneda original`,
+    Monto_pagado_MN = `Monto pagado\r\nM.N.`
+  ) %>%
+  mutate(
+    Anio_Ocurrido = year(`Fecha Ocurrido`)
+  ) %>%
+  group_by(
+    Ramo,
+    Producto,
+    Póliza,
+    Certificado,
+    Moneda,
+    Cobertura,
+    `Estatus siniestro`,
+    Anio_Ocurrido
+  ) %>%
+  summarise(
+    Suma_Asegurada = pmax(`Suma Asegurada`, na.rm = TRUE),
+    `No. De reclamación` = paste(unique(`No. Siniestro`),collapse = "|"),
+    Reserva = sum(
+      `Estimacion inicial` +
+      `Aumento de reserva` -
+      `Disminución de reserva`,
+      na.rm = TRUE
+    ),
+    
+    Monto_pagado_MO = sum(Monto_pagado_MO, na.rm = TRUE),
+    Monto_pagado_MN = sum(Monto_pagado_MN, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+Auxiliar <- Auxiliar %>%
+  mutate(
+    Monto = ifelse(Monto_pagado_MN == 0,
+                   Monto_pagado_MO,
+                   Monto_pagado_MN)
+  )
+Auxiliar = Auxiliar%>%distinct()
+Auxiliar = Auxiliar%>%filter(Ramo == 111)
+z = sort(unique(Auxiliar$`Estatus siniestro`))
+z
+sum(Auxiliar$Monto)
+Auxiliar= Auxiliar%>%filter(!(`Estatus siniestro` %in% z[c(1,2,4,3,7)]))
+sum(Auxiliar$Monto)
+z = sort(unique(Auxiliar$`Estatus siniestro`))
+z
+Sin_2 = Auxiliar
+#Auxiliar1 = Auxiliar%>%select(`No. #Siniestro`,Póliza,Cobertura,Certificado)%>%distinct()
+library(stringr)
+Sin_2$Certificado <- str_pad(
+  Sin_2$Certificado,
+  width = 4,
+  side = "left",
+  pad = "0"
+)
+head(Sin_2,7)
+```
+
+```{r}
+########################################################
+###########################Creación archivo Panel
+Panel_2026_D1 = data.frame(Poliza = Vigencia1$POL)
+#Panel_2026_D1$CERT = Vigencia1$CERT
+Panel_2026_D1$`Fecha Ini` = Vigencia1$F_INI_POL
+Panel_2026_D1$`Fecha Fin`= Vigencia1$F_FIN_POL
+Panel_2026_D1$SA = Vigencia1$Suma_LMR
+Panel_2026_D1$`DuraciÃ³n` = Vigencia1$DPajustada
+Panel_2026_D1$anio = Vigencia1$Anio
+Panel_2026_D1$CERT = Vigencia1$CERT
+Panel_2026_D1$exposicion_anual  =Vigencia1$Exposicion
+Panel_2026_D1 = expandir(Panel_2026_D1,"exposicion_anual","anio")
+Panel_2026_D1$exposicion_anual  =pmin(as.numeric(Panel_2026_D1$exposicion_anual)/365,1)
+Panel_2026_D1 = Panel_2026_D1%>%distinct()
+#####################################################
+#,Certificado
+Resumen2 <- Sin_2%>%
+  group_by(Póliza,Año=Anio_Ocurrido,Certificado) %>%
+  summarise(
+    Severidad = sum(Monto, na.rm = TRUE),
+    Reclamaciones = paste0(`No. De reclamación`, collapse = "|"),
+    No_Reclamaciones = lengths(strsplit(Reclamaciones, "\\|")),
+    COB = paste0(Cobertura, collapse = "|"),
+    .groups = "drop"
+  )
+sum(Resumen2$No_Reclamaciones)
+Panel_2026_D1$anio  =as.numeric(Panel_2026_D1$anio)
+#Panel_2026_D1  = Panel_2026_D1%>%select(-CERT)%>%distinct()
+#####################################################
+Resumen2 = Resumen2%>%left_join(Panel_2026_D1, by = c("Póliza"="Poliza","Año"="anio","Certificado"="CERT"))
+#Panel_2026_D1$COB[is.na(Panel_2026_D1$COB)]="Otras"
+z1 = sort(unique(Resumen2$COB))
+z1
+Resumen2$COB[Resumen2$COB %in% z1[c(1,9)]] = "Otras"
+Resumen2$COB[Resumen2$COB %in% z1[c(2)]] = "ESTRUCTURA"
+Resumen2$COB[Resumen2$COB %in% z1[c(3,4,5,7)]] = "IMPERMEABILIZACIÓN"
+Resumen2$COB[Resumen2$COB %in% z1[c(6,8)]] = "INSTALACIONES"
+dic <- data.frame(
+  Grupo = c(1, 2, 3, 4),
+  Cobertura = c("ESTRUCTURA", "IMPERMEABILIZACIÓN", "INSTALACIONES","Otras")
+)
+library(dplyr)
+Resumen2 <- Resumen2%>%
+  left_join(dic, by = c("COB"="Cobertura"))
+Resumen2 = Resumen2%>%mutate(
+  FACT1 = Grupo
+)
+Panel_LMR_2026 = Resumen2
+head(Panel_LMR_2026,7)
+Panel_LMR_2026$`_merge` = "left_only"
+Panel_LMR_2026$anio = Panel_LMR_2026$Año
+Panel_LMR_2026$Poliza = Panel_LMR_2026$Póliza
+Panel_LMR_2026 = Panel_LMR_2026%>%mutate(
+  FACT2 = cut(
+    `SA`,
+    breaks  =c(0,1000000,2000000,3000000,Inf),
+    labels=1:4,
+    right  =FALSE
+  )
+)
+
+names(Panel_LMR_2026)
+orden <- c(
+  "Poliza",
+  "Certificado",
+  "FACT1",
+  "FACT2",
+  "SA",
+  "COB",
+  "Fecha Ini",
+  "Fecha Fin",
+  "DuraciÃ³n",
+  "exposicion_anual",
+  "anio",
+  "Severidad",
+  "No_Reclamaciones",
+  "Reclamaciones",
+  "_merge"
+)
+Panel_LMR_2026 = Panel_LMR_2026[,orden]
+########################################################
+Panel_LMR_2026$`Fecha Ini` = as.Date(as.character(as.Date(Panel_LMR_2026$`Fecha Ini`)))
+########################################################
+Panel_LMR_2026$`Fecha Fin` = as.Date(Panel_LMR_2026$`Fecha Fin`)
+########################################################
+names(Panel_LMR_2026)[names(Panel_LMR_2026) == "No_Reclamaciones"] <- "n_siniestros"
+Panel_LMR_2026$n_siniestros[is.na(Panel_LMR_2026$n_siniestros)] = 0
+names(Panel_LMR_2026)[names(Panel_LMR_2026) == "No_Reclamaciones"] <- "n_siniestros"
+Z = Panel_LMR_2026%>%group_by(FACT1,FACT2,anio)%>%summarise(Siniestros = sum(n_siniestros), Severidad = sum(Severidad), `Duración Total` = mean(`DuraciÃ³n`),exposicion_anual =mean(exposicion_anual),POL =paste(Poliza,collapse = "|"),Certificado = paste(Certificado,collapse = "|"),SA = paste(SA,collapse = "|"),`Fecha Fin` = first(`Fecha Fin`),`Fecha Ini`=first(Panel_LMR_2026$`Fecha Ini`), Reclamaciones = paste(Reclamaciones,collapse = "|"))
+########################################################
+names(Z)
+Panel_LMR_DM = Z
+Panel_LMR_DM = Panel_LMR_DM%>%distinct()
+Z1 = Panel_LMR_DM
+k1 = sort(which(is.na(Z1$`Duración Total`)))
+Z1[k1[1], "FACT2"] <- "4"
+Z1[k1[1], "Duración Total"] <- 3653
+Z1[k1[1], "exposicion_anual"] <- 1
+
+Z1[k1[2], "FACT2"] <- "4"
+Z1[k1[2], "Duración Total"] <- 3653
+Z1[k1[2], "exposicion_anual"] <- 1
+
+Z1[k1[3], "FACT2"] <- "4"
+Z1[k1[3], "Duración Total"] <- 3653
+Z1[k1[3], "exposicion_anual"] <- 1
+Z1[k1[3], "Certificado"] <- "0000"
+```
+
+
+\section{Validaciones}
+Se valida que el número de siniestros de la base original coincida con el de la base construida Z1. De igual forma se valida que el número de siniestros de la base original coincida con el de la base costruida Z1.
+
+```{r}
+sum(Panel_LMR_DM$Severidad)
+sum(Panel_LMR_DM$Siniestros)
+```
+
+\section{Impresión de resultados}
+```{r}
+names(Z1)
+#library(openxlsx)
+#write.xlsx(Z1,"C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/data5.xlsx")
+#write.xlsx(Z1,"C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/data5.xlsx")
+#write.xlsx(Resumen2,"C:/Users/agarciadeleon/OneDrive - #SPPIS/Escritorio/a/Previo.xlsx")
+#write.xlsx(Sin_2,"C:/Users/agarciadeleon/OneDrive - #SPPIS/Escritorio/a/Previo_1.xlsx")
+```
+
