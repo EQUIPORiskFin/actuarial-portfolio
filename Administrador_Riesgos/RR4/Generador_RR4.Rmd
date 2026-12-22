@@ -1,0 +1,478 @@
+---
+title: "Generador_RR4"
+author: "Riesgos"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+```{r}
+#Columnas <- c("Columna1", "Columna3", "Columna7")
+```
+
+\begin{abstract} El presente documento constituye un informe técnico que documenta el proceso de elaboración del Reporte Regulatorio RR-4, desarrollado mediante \textit{R Markdown}, permitiendo la integración automática entre documentación técnica, código fuente, procesamiento de datos y resultados de validación. Bajo este esquema, todas las consultas, transformaciones, conciliaciones y métricas de control son ejecutadas de forma reproducible y pueden actualizarse en tiempo real a partir de las bases de datos institucionales correspondientes. La finalidad de este informe es describir de manera integral las fuentes de información utilizadas, los procedimientos de extracción, depuración, homologación y consolidación de datos, así como las validaciones implementadas para garantizar la consistencia, integridad y trazabilidad de la información reportada. Asimismo, se documentan los criterios de negocio aplicados, los controles efectuados durante la construcción del reporte y los resultados obtenidos en las distintas etapas de revisión. La información presentada corresponde al corte del 30 de septiembre de 2026 y tiene como objetivo proporcionar evidencia documental del proceso seguido para la integración del RR-4, facilitando la revisión técnica, la reproducibilidad de resultados y el cumplimiento de los requerimientos regulatorios establecidos por la Comisión Nacional de Seguros y Fianzas. \end{abstract}
+\tableofcontents
+\section{Introducción}
+Se importa la base a utilizar
+```{r}
+source("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R/Funciones_RR4_V2.R")
+source("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R/Funciones_RR4_V3_GH.R")
+```
+
+```{r}
+library(readxl)
+Vigor <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/R11 RR4_NOV26 por Ramo_v1_CNSF.xlsx",
+    sheet = "Ramo05")
+head(Vigor,7)
+Vigor = Vigor[!is.na(Vigor$idRegistro),]
+#Complemento  = read_excel("C:/Users/agarciadeleon/OneDrive - #SPPIS/Escritorio/a/Replicador_RR4/Septiembre_2026/Tabla_DTEC_sep2026 (1).xlsx")
+```
+
+
+\section{Proceso generador RR4}
+
+\subsection{Diversos Técnicos}
+
+```{r}
+DT = Vigor
+names(DT)
+#DT$Cobertura= DT$Cobertura...19
+# corte es una única fecha
+  corte <- as.Date("2026-11-30")
+DT = Preparar_Vigor_1(DT,corte,mi = FALSE)
+#%>%filter(Vigor$Vigencia == 1)
+#Complemento = Complemento%>%select(poliza,`SA MAX`,asegurado)%>%distinct()
+#DT = DT%>%left_join(Complemento, by = c("poliza" = "poliza","asegurado"="asegurado"))
+head(DT,7)
+```
+
+
+
+```{r}
+DT$`Cobertura_cnsf` = DT$Cobertura...19
+DT$`Identificador T_CON_REAS` = DT$`Identificador de Contrato`
+DT1 = Agrupacion(DT)
+#DT = DT%>%distinct()
+head(DT1,7)
+```
+
+```{r}
+DT1 = Tipo_cambio(DT1)
+DT1 =RR4(DT1)
+head(DT1,7)
+DT1
+DT$Vig = DT1$Fin_vig-DT1$inicio_vig
+DT$Mul = ifelse(DT1$Vig>366,"1","0")
+```
+
+```{r}
+val <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_excel/DTECNICOS.xlsx",
+    sheet = "Base")
+```
+
+
+```{r}
+library(dplyr)
+
+# Registros de Base1 que no están en Base2
+anti_join(DT1%>%select(Reg), val%>%select(IdsOrigen), by = c("Reg"="IdsOrigen"))
+Base1 = DT1
+Base2 = val
+# Registros de Base2 que no están en Base1
+anti_join(Base2, Base1, by = c("IdsOrigen"="Reg"))
+```
+
+
+\subsection{Accidentes Personales}
+
+
+
+```{r}
+library(readxl)
+Vigor <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/R11 RR4_NOV26 por Ramo_v1_CNSF.xlsx",
+    sheet = "Ramo22")
+head(Vigor,7)
+```
+
+```{r}
+ACC = Vigor#%>%filter(Vigor$Vigencia == 1)
+unique(ACC$Cobertura...7)
+ACC$Cobertura_cnsf = 1
+ACC$Cobertura_cnsf[grepl("^AP-A.02",ACC$Cobertura...7)] = 2
+ACC$`Responsabilidad Ilimitada` = 0
+ACC = Preparar_Vigor_1(ACC,corte,mi=FALSE)
+head(ACC,7)
+```
+
+
+
+```{r}
+ACC = Agrupacion_ACC(ACC)
+head(ACC,7)
+```
+
+
+
+```{r}
+ACC1 = RR4_ACC(ACC)
+head(ACC1,7)
+sum(ACC1$Suma_aseg)
+```
+\subsection{Garantía Hogar}
+
+```{r}
+library(readxl)
+Vigor <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/R11 RR4_NOV26 por Ramo_v1_CNSF.xlsx",
+    sheet = "Ramo04") 
+```
+
+```{r}
+GH = Vigor#%>%filter(Vigor$Vigencia == 1)
+GH  = GH[!is.na(GH$Año),]
+head(GH,7)
+```
+
+```{r}
+GH = Preparar_Vigor_1(GH,corte,mi = FALSE)
+GH$Cobertura_cnsf = 0
+GH = Agrupacion(GH)
+head(GH,7)
+```
+
+```{r}
+GH1 = RR4_GH(GH)
+head(GH1,7)
+summary(GH1)
+```
+
+\section{Cifras control}
+Primero se validan las cifras anteriores importando el archivo que contiene la Base definitiva.
+```{r}
+Validacion_DT = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_excel/DTECNICOS.xlsx",
+    sheet = "Base")
+head(Validacion_DT,7)
+Validacion_DM = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/junio_2026/R08 RR4_JUN26 por Ramo_04_PBI.xlsm", sheet = "Base_txt")
+head(Validacion_DM,7)
+Validacion_DA = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_excel/ACC_PER.xlsx",
+    sheet = "Base")
+head(Validacion_DA,7)
+```
+
+Nombres de columnas de esta validación
+```{r}
+names(Validacion_DT)
+names(Validacion_DM)
+names(Validacion_DA)
+```
+
+```{r}
+#####Se recupera el insumo anterior
+Insumo_DT = DT1
+head(Insumo_DT,7)
+Insumo_DM = GH1
+head(Insumo_DM,7)
+Insumo_DA = ACC1
+head(Insumo_DA,7)
+```
+\subsection{Cifras control Diversos Técnicos}
+
+```{r}
+####Se seleccionan aquellas columnas de la validación
+Insumo_DT$IdsOrigen = Insumo_DT$Reg
+Insumo_DT$NumIdsOrigen = Insumo_DT$Sum_aseg
+names(Validacion_DT)
+names(Insumo_DT)
+Insumo_DT = Insumo_DT %>%
+  select(all_of(names(Validacion_DT)))
+####El reordenamiento debe ser el mismo en ambas dada la ausencia de llaves
+Insumo_DT =Insumo_DT%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Sum_aseg,Suma_LMR,Sum_PEAn,Cont_asegxcert,DPajustada)
+head(Insumo_DT,7)
+Validacion_DT = Validacion_DT%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Sum_aseg,Suma_LMR,Sum_PEAn,Cont_asegxcert,DPajustada)
+head(Validacion_DT,7)
+```
+
+```{r}
+###################################Validacion conclusiva
+Insumo2 <- Insumo_DT
+Validacion2 <- Validacion_DT
+####Solo las columnas numéricas
+num_cols <- sapply(Insumo2, is.numeric)
+####Para evitar prolemas de centavos
+####Se realiza la comparación sobre datas frame auxiliares
+##redondeando campos numéricos
+Insumo2[num_cols] <- lapply(Insumo2[num_cols], round, 0)
+Validacion2[num_cols] <- lapply(Validacion2[num_cols], round, 0)
+#####Reporteo de diferencias
+all.equal(Insumo2, Validacion2)
+######En caso de que haya diferencias 
+######Se reporta el detalle
+data.frame(
+  fila = which(Insumo2$DRPajustada != Validacion2$DRPajustada),
+  Insumo = Insumo2$DRPajustada[Insumo2$DRPajustada != Validacion2$DRPajustada],
+  Validacion = Validacion2$DRPajustada[Insumo2$DRPajustada != Validacion2$DRPajustada]
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+#####Validaciones adicionales
+#f = cbind(Insumo_DT,Validacion_DT)
+#f$verdadero = all(f[,c(1:15)] == f[,c(16:30)])
+all.equal(Insumo_DT, Validacion_DT)
+library(dplyr)
+###############Imprimir aquellos casos reportados
+for(col in names(Insumo_DT)){
+  d <- tibble(
+    fila = seq_len(nrow(Insumo_DT)),
+    Insumo = Insumo_DT[[col]],
+    Validacion = Validacion_DT[[col]]
+  ) %>%
+    filter(Insumo != Validacion)
+##############################
+  if(nrow(d) > 0){
+    cat("\n", col, "\n")
+    print(d)
+  }
+}
+```
+
+
+```{r}
+####Cifras Control
+names(Insumo_DT)
+Val1 = table(Insumo_DT%>%select(Año,`Ramo o Subramo`,`Tipo de Vehículo`,`Tipo de Registro`,`Cobertura_cnsf`))
+Jord = table(Validacion_DT%>%select(Año,`Ramo o Subramo`,`Tipo de Vehículo`,`Tipo de Registro`,`Cobertura_cnsf`))
+#####################################################################
+#####################################################################
+Jord
+Val1
+```
+
+```{r}
+#Esquemas de reaseguro
+Val1 = table(Insumo_DT%>%select(`Cve Esq 1`,`Cve Esq 2`,`Cve Esq 3`))
+Jord = table(Validacion_DT%>%select(`Cve Esq 1`,`Cve Esq 2`,`Cve Esq 3`))
+Val1_df <- as.data.frame(Val1)
+Jord_df <- as.data.frame(Jord)
+
+names(Val1_df)[4] <- "Freq_Val1"
+names(Jord_df)[4] <- "Freq_Jord"
+```
+
+
+```{r}
+anti_join(
+  Val1_df,
+  Jord_df,
+  by = c("Cve.Esq.1", "Cve.Esq.2", "Cve.Esq.3")
+)
+#anti_join() return all rows from x without a match in y.
+comparacion <- full_join(
+  Val1_df,
+  Jord_df,
+  by = c("Cve.Esq.1", "Cve.Esq.2", "Cve.Esq.3")
+) %>%
+  replace_na(list(Freq_Val1 = 0, Freq_Jord = 0)) %>%
+  filter(Freq_Val1 != Freq_Jord)
+
+comparacion
+```
+
+\subsection{Cifras control Diversos Miscelaneos}
+```{r}
+####Se seleccionan aquellas columnas de la validación
+names(Insumo_DM)[names(Insumo_DM)=="Sum_PEAn"] = "Suma_PEAn" 
+Insumo_DM = Insumo_DM %>%
+  select(all_of(names(Validacion_DM)))
+####El reordenamiento debe ser el mismo en ambas dada la ausencia de llaves
+Insumo_DM =Insumo_DM%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Suma_aseg,Suma_LMR,Suma_PEAn,Cont_asegxcert,DPajustada)
+head(Insumo_DM,7)
+Validacion_DM = Validacion_DM%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Suma_aseg,Suma_LMR,Suma_PEAn,Cont_asegxcert,DPajustada)
+head(Validacion_DM,7)
+```
+
+```{r}
+###################################Validacion conclusiva
+Insumo2 <- Insumo_DM
+Validacion2 <- Validacion_DM
+####Solo las columnas numéricas
+num_cols <- sapply(Insumo2, is.numeric)
+####Para evitar prolemas de centavos
+####Se realiza la comparación sobre datas frame auxiliares
+##redondeando campos numéricos
+Insumo2[num_cols] <- lapply(Insumo2[num_cols], round, 0)
+Validacion2[num_cols] <- lapply(Validacion2[num_cols], round, 0)
+#####Reporteo de diferencias
+all.equal(Insumo2, Validacion2)
+######En caso de que haya diferencias 
+######Se reporta el detalle
+data.frame(
+  fila = which(Insumo2$DRPajustada != Validacion2$DRPajustada),
+  Insumo = Insumo2$DRPajustada[Insumo2$DRPajustada != Validacion2$DRPajustada],
+  Validacion = Validacion2$DRPajustada[Insumo2$DRPajustada != Validacion2$DRPajustada]
+)
+```
+
+
+```{r eval=FALSE, include=FALSE}
+#####Validaciones adicionales
+#f = cbind(Insumo_DM,Validacion_DM)
+#f$verdadero = all(f[,c(1:15)] == f[,c(16:30)])
+all.equal(Insumo_DM, Validacion_DM)
+library(dplyr)
+###############Imprimir aquellos casos reportados
+for(col in names(Insumo_DM)){
+  d <- tibble(
+    fila = seq_len(nrow(Insumo_DM)),
+    Insumo = Insumo_DM[[col]],
+    Validacion = Validacion_DM[[col]]
+  ) %>%
+    filter(Insumo != Validacion)
+##############################
+  if(nrow(d) > 0){
+    cat("\n", col, "\n")
+    print(d)
+  }
+}
+```
+
+```{r}
+####Cifras Control
+names(Insumo_DM)
+Val1 = table(Insumo_DM%>%select(Año,`Ramo o Subramo`,`Tipo de Vehículo`,`Tipo de Registro`,`Cobertura_cnsf`))
+Jord = table(Validacion_DM%>%select(Año,`Ramo o Subramo`,`Tipo de Vehículo`,`Tipo de Registro`,`Cobertura_cnsf`))
+#####################################################################
+#####################################################################
+Jord
+Val1
+```
+
+```{r}
+#Esquemas de reaseguro
+Val1 = table(Insumo_DM%>%select(`Cve Esq 1`,`Cve Esq 2`,`Cve Esq 3`))
+Jord = table(Validacion_DM%>%select(`Cve Esq 1`,`Cve Esq 2`,`Cve Esq 3`))
+Val1_df <- as.data.frame(Val1)
+Jord_df <- as.data.frame(Jord)
+
+names(Val1_df)[4] <- "Freq_Val1"
+names(Jord_df)[4] <- "Freq_Jord"
+```
+
+
+```{r}
+anti_join(
+  Val1_df,
+  Jord_df,
+  by = c("Cve.Esq.1", "Cve.Esq.2", "Cve.Esq.3")
+)
+#anti_join() return all rows from x without a match in y.
+comparacion <- full_join(
+  Val1_df,
+  Jord_df,
+  by = c("Cve.Esq.1", "Cve.Esq.2", "Cve.Esq.3")
+) %>%
+  replace_na(list(Freq_Val1 = 0, Freq_Jord = 0)) %>%
+  filter(Freq_Val1 != Freq_Jord)
+
+comparacion
+```
+\subsection{Cifras control Accidentes Personales}
+
+```{r}
+####Se seleccionan aquellas columnas de la validación
+#names(Insumo_DA)[names(Insumo_DA)=="Sum_PEAn"] = "Suma_PEAn" 
+Insumo_DA = ACC1
+Insumo_DA$IdsOrigen = Insumo_DA$Reg
+Insumo_DA$NumIdsOrigen = Insumo_DA$Suma_aseg
+names(Validacion_DT)
+Insumo_DA = Insumo_DA %>%
+  select(all_of(names(Validacion_DA)))
+####El reordenamiento debe ser el mismo en ambas dada la ausencia de llaves
+Insumo_DA =Insumo_DA%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Suma_aseg,Suma_LMR,Suma_PEAn,Cont_asegxcert,DPajustada)
+head(Insumo_DA,7)
+Validacion_DA = Validacion_DA%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Suma_aseg,Suma_LMR,Suma_PEAn,Cont_asegxcert,DPajustada)
+head(Validacion_DA,7)
+```
+
+```{r}
+###################################Validacion conclusiva
+Insumo2 <- Insumo_DA%>%arrange(IdsOrigen)
+Validacion2 <- Validacion_DA%>%arrange(IdsOrigen)
+####Solo las columnas numéricas
+num_cols <- sapply(Insumo2, is.numeric)
+####Para evitar prolemas de centavos
+####Se realiza la comparación sobre datas frame auxiliares
+##redondeando campos numéricos
+Insumo2[num_cols] <- lapply(Insumo2[num_cols], round, 0)
+Validacion2[num_cols] <- lapply(Validacion2[num_cols], round, 0)
+#####Reporteo de diferencias
+all.equal(Insumo2, Validacion2)
+######En caso de que haya diferencias 
+######Se reporta el detalle
+data.frame(
+  fila = which(Insumo2$DRPajustada != Validacion2$DRPajustada),
+  Insumo = Insumo2$DRPajustada[Insumo2$DRPajustada != Validacion2$DRPajustada],
+  Validacion = Validacion2$DRPajustada[Insumo2$DRPajustada != Validacion2$DRPajustada]
+)
+```
+
+```{r eval=FALSE, include=FALSE}
+#####Validaciones adicionales
+#f = cbind(Insumo_DA,Validacion_DA)
+#f$verdadero = all(f[,c(1:15)] == f[,c(16:30)])
+all.equal(Insumo_DA, Validacion_DA)
+library(dplyr)
+###############Imprimir aquellos casos reportados
+for(col in names(Insumo_DA)){
+  d <- tibble(
+    fila = seq_len(nrow(Insumo_DA)),
+    Insumo = Insumo_DA[[col]],
+    Validacion = Validacion_DA[[col]]
+  ) %>%
+    filter(Insumo != Validacion)
+##############################
+  if(nrow(d) > 0){
+    cat("\n", col, "\n")
+    print(d)
+  }
+}
+```
+
+
+```{r}
+####Cifras Control
+names(Insumo_DA)
+Val1 = table(Insumo_DA%>%select(Año,`Ramo o Subramo`,`Tipo de Registro`,`Cobertura_cnsf`))
+Jord = table(Validacion_DA%>%select(Año,`Ramo o Subramo`,`Tipo de Registro`,`Cobertura_cnsf`))
+#####################################################################
+#####################################################################
+Jord
+Val1
+```
+
+```{r}
+#Esquemas de reaseguro
+Val1 = table(Insumo_DA%>%select(`Cve Esq 1`,`Cve Esq 2`,`Cve Esq 3`))
+Jord = table(Validacion_DA%>%select(`Cve Esq 1`,`Cve Esq 2`,`Cve Esq 3`))
+Val1_df <- as.data.frame(Val1)
+Jord_df <- as.data.frame(Jord)
+
+names(Val1_df)[4] <- "Freq_Val1"
+names(Jord_df)[4] <- "Freq_Jord"
+```
+
+
+```{r}
+anti_join(
+  Val1_df,
+  Jord_df,
+  by = c("Cve.Esq.1", "Cve.Esq.2", "Cve.Esq.3")
+)
+#anti_join() return all rows from x without a match in y.
+comparacion <- full_join(
+  Val1_df,
+  Jord_df,
+  by = c("Cve.Esq.1", "Cve.Esq.2", "Cve.Esq.3")
+) %>%
+  replace_na(list(Freq_Val1 = 0, Freq_Jord = 0)) %>%
+  filter(Freq_Val1 != Freq_Jord)
+
+comparacion
+```

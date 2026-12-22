@@ -1,0 +1,53 @@
+---
+title: "Garantía_RR4"
+author: "Riesgos"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+\subsection{Garantía Hogar}
+```{r}
+library(readxl)
+library(reticulate)
+Vigor <- read_excel("R11 RR4_NOV26 por Ramo_v1_CNSF.xlsx",sheet = "Ramo04")
+Vigor = Vigor[!is.na(Vigor$idRegistro),]
+```
+
+
+```{python}
+import pandas as pd
+corte =  pd.to_datetime('2026-11-30 00:00:00')
+ruta = f"C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R/R11 RR4_NOV26 por Ramo_v1_CNSF.xlsx"
+GH = pd.read_excel(ruta, sheet_name="Ramo04")
+```
+
+```{python}
+import pandas as pd
+import openpyxl as xl
+import Funciones_Garantia_eficientes as f_GH
+GH = f_GH.Validar_duracion(DT, corte)
+GH = f_GH.Duracion_eficiente(GH)
+```
+
+
+
+```{r}
+GH = Vigor
+GH = Validar_duracion(GH,corte)
+#library(openxlsx)
+#write.xlsx(GH,"Provisional_GH.xlsx")
+GH = Duracion_eficiente(GH)
+GH = Duracion_remanente(GH)
+```
+
+```{python eval=FALSE, include=FALSE}
+import pandas as pd
+import openpyxl as xl
+import Funciones_Garantia_eficientes as f_GH
+ruta = f"C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R/Provisional_GH.xlsx"
+GH = pd.read_excel(ruta)
+GH = f_GH.Duracion(GH)
+GH = f_GH,Duracion_remanente(GH)
+#GH["inicio_vig"] = pd.to_datetime(GH["inicio_vig"])
+#GH["Fin_vig"] = pd.to_datetime(GH["Fin_vig"])
+#GH["Fecha_cierre"] = pd.to_datetime(GH["Fecha_cierre"])
+```
