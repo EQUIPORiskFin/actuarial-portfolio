@@ -1,0 +1,68 @@
+---
+title: "Validación"
+author: "Riesgos"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+\section{Cifras control}
+Primero se validan las cifras anteriores importando el archivo que contiene la Base definitiva.
+
+```{r}
+library(readxl)
+library(dplyr)
+DT2 <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R/Tecnicos_RR4.xlsx")
+```
+
+```{r}
+Validacion_DT = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_excel/DTECNICOS.xlsx",sheet = "Base")
+head(Validacion_DT,7)
+```
+
+```{r}
+#####Se recupera el insumo anterior
+Insumo_DT = DT2
+head(Insumo_DT,7)
+```
+
+\subsection{Cifras control Diversos Técnicos}
+
+```{r}
+####Se seleccionan aquellas columnas de la validación
+Insumo_DT$IdsOrigen = Insumo_DT$Reg
+Insumo_DT$NumIdsOrigen = Insumo_DT$Sum_aseg
+Insumo_DT$LMR_FINAL = Insumo_DT$Suma_LMR
+Validacion_DT$Suma_LMR = Validacion_DT$LMR_FINAL
+names(Validacion_DT)
+names(Insumo_DT)
+Insumo_DT = Insumo_DT %>%
+  select(all_of(names(Validacion_DT)))
+####El reordenamiento debe ser el mismo en ambas dada la ausencia de llaves
+Insumo_DT =Insumo_DT%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Sum_aseg,Suma_LMR,Sum_PEAn,Cont_asegxcert,DPajustada)
+head(Insumo_DT,7)
+Validacion_DT = Validacion_DT%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Sum_aseg,Suma_LMR,Sum_PEAn,Cont_asegxcert,DPajustada)
+head(Validacion_DT,7)
+```
+
+
+```{r}
+###################################Validacion conclusiva
+Insumo2 <- Insumo_DT
+Validacion2 <- Validacion_DT
+####Solo las columnas numéricas
+num_cols <- sapply(Insumo2, is.numeric)
+####Para evitar prolemas de centavos
+####Se realiza la comparación sobre datas frame auxiliares
+##redondeando campos numéricos
+Insumo2[num_cols] <- lapply(Insumo2[num_cols], round, 0)
+Validacion2[num_cols] <- lapply(Validacion2[num_cols], round, 0)
+#####Reporteo de diferencias
+all.equal(Insumo2, Validacion2)
+
+
+#####Hubo un error derivado de que variables cambiaron identificador reaseguro
+###en excel
+###Adicionalmente se duplicaban las cifras pues en R se indicaba que no tomara máximo sobre SA MAX sino sobre LMR, adicionalemnet SA MAX viene con SA_MAX.
+#Validacion2$Moneda[which(Insumo2$Suma_LMR-Validacion2$Suma_LMR>0)]
+#Insumo2[which(Insumo2$LMR_FINAL != Validacion2$LMR_FINAL),]
+#Validacion2[which(Insumo2$LMR_FINAL != Validacion2$LMR_FINAL),]
+```

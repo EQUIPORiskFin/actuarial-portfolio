@@ -1,0 +1,67 @@
+---
+title: "Validación Accidentes"
+author: "Riesgos"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+\subsection{Cifras control Accidentes Personales}
+```{r}
+library(readxl)
+library(dplyr)
+ACC2 <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R/ACC_DEF_RR4.xlsx")
+```
+
+```{r}
+Validacion_DA = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_excel/ACC_PER.xlsx",sheet = "Base")
+head(Validacion_DA,7)
+```
+
+
+```{r}
+Insumo_DA =ACC2
+head(Insumo_DA,7)
+```
+
+
+
+
+```{r}
+####Se seleccionan aquellas columnas de la validación
+#names(Insumo_DA)[names(Insumo_DA)=="Sum_PEAn"] = "Suma_PEAn" 
+Insumo_DA = ACC2
+Insumo_DA$IdsOrigen = Insumo_DA$Reg
+Insumo_DA$NumIdsOrigen = Insumo_DA$Suma_aseg
+#Insumo_DA$Suma_aseg = pmax(Insumo_DA$Suma_aseg/2,1)
+Validacion_DA$`Responsabilidad Ilimitada` = 0
+names(Validacion_DA)
+Insumo_DA = Insumo_DA %>%
+  select(all_of(names(Validacion_DA)))
+unique(Insumo_DA$Suma_LMR-Validacion_DA$Suma_LMR)
+####El reordenamiento debe ser el mismo en ambas dada la ausencia de llaves
+Insumo_DA =Insumo_DA%>%arrange(Año,Suma_LMR,NumIdsOrigen,Cont_asegxcert,Moneda,Cobertura_cnsf,`Cve Esq 1`,Suma_PEAn,DPajustada,DRPajustada,Suma_aseg,)
+names(Insumo_DA)
+head(Insumo_DA,7)
+Validacion_DA = Validacion_DA%>%arrange(Año,Suma_LMR,NumIdsOrigen,Cont_asegxcert,Moneda,Cobertura_cnsf,`Cve Esq 1`,Suma_PEAn,DPajustada,DRPajustada,Suma_aseg,)
+head(Validacion_DA,7)
+```
+
+
+```{r}
+###################################Validacion conclusiva
+Insumo2 <- Insumo_DA#%>%arrange(IdsOrigen)
+Validacion2 <- Validacion_DA#%>%arrange(IdsOrigen)
+####Solo las columnas numéricas
+num_cols <- sapply(Insumo2, is.numeric)
+####Para evitar prolemas de centavos
+####Se realiza la comparación sobre datas frame auxiliares
+##redondeando campos numéricos
+Insumo2[num_cols] <- lapply(Insumo2[num_cols], round, 0)
+Validacion2[num_cols] <- lapply(Validacion2[num_cols], round, 0)
+#####Reporteo de diferencias
+all.equal(Insumo2, Validacion2)
+#Insumo2[which(Insumo2$Suma_aseg!=Validacion2$Suma_aseg),]
+#Validacion2[which(Insumo2$Suma_aseg!=Validacion2$Suma_aseg),]
+```
+
+

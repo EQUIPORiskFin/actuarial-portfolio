@@ -1,0 +1,77 @@
+---
+title: "Validaciones"
+author: "Riesgos"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+\section{Cifras control}
+Primero se validan las cifras anteriores importando el archivo que contiene la Base definitiva.
+\subsection{Garantía Hogar}
+```{r}
+library(readxl)
+GH3 <- read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R/RR4_GH.xlsx")
+```
+
+
+
+```{r}
+####Se valida que el contenido de excel coincida con el de R
+Validacion_DM = read_excel("C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_excel/DMISCELANEOS.xlsx", sheet = "Base")
+head(Validacion_DM,7)
+```
+
+```{r}
+Insumo_DM = GH3
+head(Insumo_DM,7)
+
+```
+
+
+```{r}
+library(dplyr)
+####Se seleccionan aquellas columnas de la validación
+names(Insumo_DM)[names(Insumo_DM)=="Sum_PEAn"] = "Suma_PEAn"
+Insumo_DM$IdsOrigen = Insumo_DM$Reg
+Insumo_DM$NumIdsOrigen = Insumo_DM$Suma_aseg
+Insumo_DM = Insumo_DM %>%
+  select(all_of(names(Validacion_DM)))
+```
+
+Se reordenan para efectuar la comparación
+```{r}
+####El reordenamiento debe ser el mismo en ambas dada la ausencia de llaves
+Insumo_DM =Insumo_DM%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Suma_aseg,Suma_LMR,Suma_PEAn,Cont_asegxcert,DPajustada,IdsOrigen)
+head(Insumo_DM,7)
+Validacion_DM = Validacion_DM%>%arrange(Año,Moneda,DRPajustada,`Cve Esq 1`,Suma_aseg,Suma_LMR,Suma_PEAn,Cont_asegxcert,DPajustada,IdsOrigen)
+head(Validacion_DM,7)
+```
+
+\subsection{Validación}
+```{r}
+###################################Validacion conclusiva
+Insumo2 <- Insumo_DM
+Validacion2 <- Validacion_DM
+####Solo las columnas numéricas
+num_cols <- sapply(Insumo2, is.numeric)
+####Para evitar prolemas de centavos
+```
+
+```{r}
+####Se realiza la comparación sobre datas frame auxiliares
+##redondeando campos numéricos
+Insumo2[num_cols] <- lapply(Insumo2[num_cols], round, 0)
+Validacion2[num_cols] <- lapply(Validacion2[num_cols], round, 0)
+```
+
+```{r}
+#####Reporteo de diferencias
+all.equal(Insumo2, Validacion2)
+```
+Es correcto
+
+\subsection{Validacion RR4 Actuaría}
+```{r}
+
+```
+
