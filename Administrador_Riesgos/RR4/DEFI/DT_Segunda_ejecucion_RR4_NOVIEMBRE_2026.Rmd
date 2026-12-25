@@ -1,0 +1,78 @@
+---
+title: "Segunda"
+author: "Riesgos"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+\begin{abstract} El presente documento constituye un informe técnico que documenta el proceso de elaboración del Reporte Regulatorio RR-4, desarrollado mediante \textit{R Markdown}, permitiendo la integración automática entre documentación técnica, código fuente, procesamiento de datos y resultados de validación. Bajo este esquema, todas las consultas, transformaciones, conciliaciones y métricas de control son ejecutadas de forma reproducible y pueden actualizarse en tiempo real a partir de las bases de datos institucionales correspondientes. La finalidad de este informe es describir de manera integral las fuentes de información utilizadas, los procedimientos de extracción, depuración, homologación y consolidación de datos, así como las validaciones implementadas para garantizar la consistencia, integridad y trazabilidad de la información reportada. Asimismo, se documentan los criterios de negocio aplicados, los controles efectuados durante la construcción del reporte y los resultados obtenidos en las distintas etapas de revisión. La información presentada corresponde al corte del 30 de septiembre de 2026 y tiene como objetivo proporcionar evidencia documental del proceso seguido para la integración del RR-4, facilitando la revisión técnica, la reproducibilidad de resultados y el cumplimiento de los requerimientos regulatorios establecidos por la Comisión Nacional de Seguros y Fianzas. \end{abstract}
+\tableofcontents
+\section{Introducción}
+Se importa la base a utilizar
+```{r}
+ruta1 = "C:/Users/agarciadeleon/OneDrive - SPPIS/Escritorio/a/Replicador_RR4/Noviembre_2026/Ejecucion_R"
+setwd(ruta1)
+source("Funciones_RR4_DEF.R")
+source("Funciones_RR4_V3_GH.R")
+source("Funciones_RR4_DEF_Cambios_Noviembre_2026.R")
+```
+
+```{r}
+library(readxl)
+Vigor <- read_excel("Segunda_ejecucion/Segunda_base.xlsx")
+Vigor = Vigor[!is.na(Vigor$idRegistro),]
+head(Vigor,7)
+
+#range(Vigor$LMR)
+#range(Vigor_Act$LMR)
+#unique(Vigor_Act$LMR-Vigor$LMR)
+```
+
+
+\section{Proceso generador RR4}
+
+\subsection{Diversos Técnicos}
+
+```{r}
+DT = Vigor
+head(DT,7)
+```
+
+```{r}
+corte = as.Date("2026-11-30")
+DT = Validar_duracion(DT,corte)
+DT = Duracion(DT)
+DT = Duracion_remanente(DT)
+DT = Preparacion_RR4_NOVIEMBRE_2026(DT,corte,mi = TRUE)
+DT$Cobertura_cnsf  = 0
+getwd()
+#write.xlsx(DT,"Previa_RR4.xlsx")
+```
+
+
+```{r}
+DT1 = Agrupacion_NOVIEMBRE_2026(DT)
+#DT = DT%>%distinct()
+head(DT1,7)
+#write.xlsx(DT1,"Tecnicos_Agrupada.xlsx")
+```
+
+```{r}
+library(openxlsx)
+DT2 = DT1
+DT2$`LMR_FINAL` = DT2$Suma_LMR
+#DT2 = Tipo_cambio(DT1,tipo = 19.6719)
+DT2 =RR4_NOVIEMBRE_2026(DT2)
+head(DT2,7)
+#write.xlsx(DT2,"Tecnicos_RR4.xlsx")
+```
+
+```{r}
+#names(DT2)
+Columnas = c("Año","Ramo o Subramo","Tipo de Vehículo","Cobertura_cnsf","Moneda","Cve Esq 1","Cve Esq 2","Cve Esq 3","Sum_aseg","Sum_PEAn","DRPajustada","Suma_LMR","DPajustada","Cont_asegxcert")
+DivTec_RR4 = Generar_RR4(DT2,Columnas)
+writeLines(
+  paste0(DivTec_RR4$Concatenado, "|;"),
+  con = "RR4DRTS012820261130.txt",
+  useBytes = TRUE
+)
+```
