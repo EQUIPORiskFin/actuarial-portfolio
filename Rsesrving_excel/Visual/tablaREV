@@ -1,0 +1,81 @@
+===== TABLA DINÁMICA =====
+Nombre: TablaDinámica1
+Hoja: DurProm_Pond
+Origen: Tabla1
+===== CAMPOS DE FILAS =====
+Año | Posición: 2
+Ramo o Subramo | Posición: 1
+===== CAMPOS DE COLUMNAS =====
+Valores | Posición: 1
+===== FILTROS =====
+===== VALORES =====
+Campo: Prima emitida
+Agregación: -4157
+Nombre: Suma de Prima emitida
+Formato: #,##0
+Campo: Prima emitida*DurProm
+Agregación: -4157
+Nombre: Suma de Prima emitida*DurProm
+Formato: #,##0
+
+===== TABLA DINÁMICA =====
+Nombre: TablaDinámica2
+Hoja: REV
+===== TABLA DINÁMICA =====
+Nombre: TablaDinámica2===== TABLA DINAMICA =====
+Nombre: TablaDinámica2
+Hoja: REV
+Origen: no disponible
+===== CAMPOS DE FILAS =====
+Campo: [Tabla1].[Ramo o Subramo].[Ramo o Subramo]
+Posicion: 1
+Campo: [Tabla1].[Año].[Año]
+Posicion: 2
+Campo: [Tabla1].[poliza].[poliza]
+Posicion: 3
+Campo: [Tabla1].[asegurado].[asegurado]
+Posicion: 4
+Campo: [Tabla1].[consecutivo].[consecutivo]
+Posicion: 5
+Campo: [Tabla1].[Moneda].[Moneda]
+Posicion: 6
+===== CAMPOS DE COLUMNAS =====
+Campo: Valores
+Posicion: 1
+===== FILTROS =====
+===== VALORES =====
+Nombre: [Measures].[Suma de Prima_neta]
+Origen: [Measures].[Suma de Prima_neta]
+Funcion: -4157
+Formato: #,##0
+Nombre: [Measures].[Recuento distinto de Cve Esq 1]
+Origen: [Measures].[Recuento distinto de Cve Esq 1]
+Funcion: 11
+Formato: General
+===== TODOS LOS CAMPOS =====
+Campo: [Tabla1].[Ramo o Subramo].[Ramo o Subramo]
+Origen: [Tabla1].[Ramo o Subramo].[Ramo o Subramo]
+Orientacion: 1
+Campo: [Tabla1].[Año].[Año]
+Origen: [Tabla1].[Año].[Año]
+Orientacion: 1
+Campo: [Tabla1].[poliza].[poliza]
+Origen: [Tabla1].[poliza].[poliza]
+Orientacion: 1
+Campo: [Tabla1].[asegurado].[asegurado]
+Origen: [Tabla1].[asegurado].[asegurado]
+Orientacion: 1
+Campo: [Tabla1].[consecutivo].[consecutivo]
+Origen: [Tabla1].[consecutivo].[consecutivo]
+Orientacion: 1
+Campo: [Tabla1].[Moneda].[Moneda]
+Origen: [Tabla1].[Moneda].[Moneda]
+Orientacion: 1
+Campo: [Measures].[Suma de Prima_neta]
+Origen: [Measures].[Suma de Prima_neta]
+Orientacion: 4
+Campo: [Measures].[Recuento distinto de Cve Esq 1]
+Origen: [Measures].[Recuento distinto de Cve Esq 1]
+Orientacion: 4
+Campo: Valores
+Orientacion: 2
