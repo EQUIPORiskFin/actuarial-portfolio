@@ -18,3 +18,5 @@ Agregación: -4157
 Nombre: Suma de Prima emitida*DurProm
 Formato: #,##0
 
+
+ALT+FN+F11 ejecutor visual basic
