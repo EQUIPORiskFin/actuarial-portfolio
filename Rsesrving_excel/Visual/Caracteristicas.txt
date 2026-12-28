@@ -1,0 +1,20 @@
+===== TABLA DINÁMICA =====
+Nombre: TablaDinámica1
+Hoja: DurProm_Pond
+Origen: Tabla1
+===== CAMPOS DE FILAS =====
+Año | Posición: 2
+Ramo o Subramo | Posición: 1
+===== CAMPOS DE COLUMNAS =====
+Valores | Posición: 1
+===== FILTROS =====
+===== VALORES =====
+Campo: Prima emitida
+Agregación: -4157
+Nombre: Suma de Prima emitida
+Formato: #,##0
+Campo: Prima emitida*DurProm
+Agregación: -4157
+Nombre: Suma de Prima emitida*DurProm
+Formato: #,##0
+
